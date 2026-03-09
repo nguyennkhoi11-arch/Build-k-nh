@@ -1,0 +1,8 @@
+{
+  "name": "Bulk Cinematic Video Studio",
+  "description": "A powerful tool for bulk video generation with character, world, and style consistency locks using Gemini and Veo.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}

@@ -1,0 +1,100 @@
+CÔNG THỨC TÍCH HỢP GOOGLE GEMINI VEO 3.1 (VIDEO GENERATION)
+==========================================================
+
+1. CÀI ĐẶT THƯ VIỆN (DEPENDENCIES)
+----------------------------------
+Chạy lệnh sau trong terminal của bạn:
+npm install @google/genai
+
+2. CẤU HÌNH BIẾN MÔI TRƯỜNG (.env)
+----------------------------------
+Tạo file .env ở thư mục gốc và thêm khóa API của bạn:
+VITE_GEMINI_API_KEY=your_api_key_here
+
+* Lưu ý: Veo yêu cầu API Key từ một dự án Google Cloud đã bật thanh toán (Paid Project).
+
+3. LOGIC GỌI API VIDEO (VEO 3.1)
+--------------------------------
+Đây là mã nguồn TypeScript để gửi yêu cầu và kiểm tra trạng thái (Polling):
+
+import { GoogleGenAI } from "@google/genai";
+
+// Khởi tạo AI
+const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
+
+async function generateAiVideo(prompt: string, config: any) {
+  try {
+    // Gửi yêu cầu tạo Video
+    let operation = await ai.models.generateVideos({
+      model: 'veo-3.1-fast-generate-preview',
+      prompt: prompt,
+      config: {
+        numberOfVideos: 1,
+        resolution: config.resolution || '720p', // '720p' hoặc '1080p'
+        aspectRatio: config.aspectRatio || '16:9', // '16:9' hoặc '9:16'
+      }
+    });
+
+    // Vòng lặp Polling (Kiểm tra trạng thái cho đến khi hoàn thành)
+    while (!operation.done) {
+      // Đợi 10 giây trước khi kiểm tra lại
+      await new Promise(resolve => setTimeout(resolve, 10000));
+      
+      // Cập nhật trạng thái operation
+      operation = await ai.operations.getVideosOperation({ operation: operation });
+    }
+
+    // Lấy link tải video
+    const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
+    
+    if (downloadLink) {
+      // Khi fetch video từ URI này, bạn phải đính kèm API Key vào Header
+      const videoResponse = await fetch(downloadLink, {
+        headers: { 'x-goog-api-key': import.meta.env.VITE_GEMINI_API_KEY }
+      });
+      const videoBlob = await videoResponse.blob();
+      return URL.createObjectURL(videoBlob);
+    }
+  } catch (error) {
+    console.error("Lỗi tạo video:", error);
+    throw error;
+  }
+}
+
+4. CẤU TRÚC GIAO DIỆN (REACT + TAILWIND)
+----------------------------------------
+Gợi ý cấu trúc Component để có giao diện chuyên nghiệp:
+
+// Component nhập liệu (Scene Header)
+const SceneInput = () => (
+  <div className="bg-[#1a1a1a] p-6 rounded-2xl border border-white/10">
+    <label className="text-xs font-mono uppercase text-zinc-500 mb-2 block">Prompt</label>
+    <textarea 
+      className="w-full bg-black/40 border border-white/5 rounded-xl p-4 text-white focus:border-emerald-500/50 outline-none transition-all"
+      placeholder="Mô tả cảnh quay của bạn..."
+      rows={4}
+    />
+  </div>
+);
+
+// Component chọn thông số (Motion Synthesis)
+const MotionControls = () => (
+  <div className="flex flex-wrap gap-4 p-4 bg-white/5 rounded-xl">
+    <select className="bg-black border border-white/10 rounded-lg px-4 py-2 text-sm text-white">
+      <option value="16:9">16:9 (Landscape)</option>
+      <option value="9:16">9:16 (Portrait)</option>
+    </select>
+    <select className="bg-black border border-white/10 rounded-lg px-4 py-2 text-sm text-white">
+      <option value="720p">720p</option>
+      <option value="1080p">1080p</option>
+    </select>
+  </div>
+);
+
+5. LƯU Ý QUAN TRỌNG
+-------------------
+- Quyền hạn: Đảm bảo API Key có quyền truy cập model 'veo-3.1-fast-generate-preview'.
+- CORS: Nếu gọi từ Frontend, hãy cấu hình domain được phép trong Google Cloud Console.
+- Billing: Veo là model cao cấp, yêu cầu thiết lập thanh toán trên Google Cloud.
+- Thời gian: Quá trình tạo video mất từ 1-3 phút, hãy thiết kế màn hình Loading tốt.
+- Bảo mật: Luôn giữ API Key bí mật, không đẩy trực tiếp lên GitHub công khai.
